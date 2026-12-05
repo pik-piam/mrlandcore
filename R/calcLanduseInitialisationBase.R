@@ -45,10 +45,8 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
   }
 
   .placePlanted <- function(lu, plantedShare) {
-    # national forestry area placed within each country by the observed planted-forest share of the cell land
-    # (Lesiv et al. 2022), capped at the cell's secondary plus planted forest; countries without mapped planted
-    # forest keep the proportional split
-    maxPasses <- 10
+    # national forestry area placed by the planted-forest share of the cell (Lesiv et al. 2022), capped at the
+    # cell's secondary plus planted forest; countries without mapped planted forest keep the proportional split
     tolerance <- 1e-9
     iso <- getItems(lu, dim = "iso", full = TRUE)
     plantedShareCell <- as.numeric(plantedShare[getItems(lu, dim = 1), , ])
@@ -58,16 +56,17 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
       forestry <- as.numeric(lu[, y, "forestry"])
       weight <- plantedShareCell * as.numeric(dimSums(lu[, y, ], dim = 3))
       for (country in unique(iso)) {
-        cells <- which(iso == country)
-        total <- sum(forestry[cells])
-        if (total <= 0 || sum(weight[cells]) <= 0) {
+        countryCells <- which(iso == country)
+        total <- sum(forestry[countryCells])
+        if (total <= 0 || sum(weight[countryCells]) <= 0) {
           next
         }
-        placed <- rep(0, length(cells))
+        placed <- rep(0, length(countryCells))
         rest <- total
-        for (pass in seq_len(maxPasses)) {
-          open <- pool[cells] - placed
-          openWeight <- weight[cells] * (open > tolerance)
+        # each pass fills at least one weighted cell or places the rest
+        for (pass in seq_along(countryCells)) {
+          open <- pool[countryCells] - placed
+          openWeight <- weight[countryCells] * (open > tolerance)
           if (sum(openWeight) <= 0 || rest <= tolerance) {
             break
           }
@@ -77,9 +76,9 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
         }
         # area still unplaced goes to all cells of the country in proportion to their open pool
         if (rest > tolerance) {
-          placed <- placed + rest * (pool[cells] - placed) / sum(pool[cells] - placed)
+          placed <- placed + rest * (pool[countryCells] - placed) / sum(pool[countryCells] - placed)
         }
-        forestry[cells] <- placed
+        forestry[countryCells] <- placed
       }
       lu[, y, "forestry"] <- forestry
       lu[, y, "secdforest"] <- pool - forestry

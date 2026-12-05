@@ -52,6 +52,8 @@ calcForestArea <- function() {
                                               dimSums(fra2015[reported2015, , ], dim = 3)) *
     natFor[reported2015, , ]
   forest[, , "NatRegFor"] <- setNames(natFor - collapseNames(forest[, , "PrimFor"]), "NatRegFor")
+  # primary forest above naturally regenerating forest: the rescaling below caps primary forest at the latter
+  forest[, , "NatRegFor"][forest[, , "NatRegFor"] < 0] <- 0
 
   forest <- time_interpolate(forest, interpolated_year = years,
                              integrate_interpolated_years = TRUE,

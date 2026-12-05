@@ -10,7 +10,7 @@ readLesiv2022()
 MAgPIE object on 0.5 degree cells (x.y coordinates), shares of the cell
 }
 \description{
-Forest management classes of Lesiv et al. 2022 (100 m, 2015) as area shares of the 0.5 degree cell:
+Forest management classes of Lesiv et al. 2022 (100 m, 2015) as shares of the 0.5 degree cell area:
 natural forest without and with signs of management (classes 11, 20), planted forest with a rotation above
 15 years (31), plantation with a rotation up to 15 years (32), oil palm (40) and agroforestry (53).
 }

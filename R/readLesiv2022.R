@@ -1,5 +1,5 @@
 #' @title readLesiv2022
-#' @description Forest management classes of Lesiv et al. 2022 (100 m, 2015) as area shares of the 0.5 degree cell:
+#' @description Forest management classes of Lesiv et al. 2022 (100 m, 2015) as shares of the 0.5 degree cell area:
 #' natural forest without and with signs of management (classes 11, 20), planted forest with a rotation above
 #' 15 years (31), plantation with a rotation up to 15 years (32), oil palm (40) and agroforestry (53).
 #' @return MAgPIE object on 0.5 degree cells (x.y coordinates), shares of the cell
@@ -17,8 +17,9 @@ readLesiv2022 <- function() {
   tmpl <- terra::rast(xmin = -180, xmax = 180, ymin = -90, ymax = 90, resolution = 0.5, crs = "EPSG:4326")
   out <- NULL
   for (className in names(classes)) {
-    classShare <- terra::resample(terra::aggregate(map == classes[[className]], fact = fact, fun = "mean",
-                                                   na.rm = TRUE),
+    # pixels of the class per pixel of the 0.5 degree block; NoData (non-forest, water) counts as 0
+    classShare <- terra::resample(terra::aggregate(map == classes[[className]], fact = fact, fun = "sum",
+                                                   na.rm = TRUE) / prod(fact),
                                   tmpl, method = "bilinear")
     cellTable <- terra::as.data.frame(classShare, xy = TRUE, na.rm = FALSE)
     coords <- paste(gsub(".", "p", formatC(cellTable$x, format = "f", digits = 2), fixed = TRUE),
