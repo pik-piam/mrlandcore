@@ -1,13 +1,15 @@
 #' @title calcLanduseInitialisationBase
 #' @description Calculates the cellular MAgPIE landuse initialisation area. Data from FAO on forestry is used
-#' to split the secondary forest pool of the LUH3 dataset into forestry and secdforest. This function
+#' to split the secondary forest pool of the LUH3 dataset into forestry and secdforest; within a country the
+#' forestry area follows the planted-forest share of the cell (Lesiv et al. 2022). This function
 #' returns the data set in a basic configuration. Use \code{\link{calcLanduseInitialisation}} for
 #' more settings.
 #'
 #' @param cells "magpiecell" for 59199 cells or "lpjcell" for 67420 cells
 #' @param selectyears Years to be computed
 #' @return Cellular landuse initialisation in its base configuration
-#' @author Jan Philipp Dietrich, Benjamin Leon Bodirsky, Kristine Karstens, Felcitas Beier, Patrick v. Jeetze
+#' @author Jan Philipp Dietrich, Benjamin Leon Bodirsky, Kristine Karstens, Felcitas Beier, Patrick v. Jeetze,
+#' Florian Humpenoeder
 #' @examples
 #' \dontrun{
 #' calcOutput("LanduseInitialisationBase")
@@ -39,6 +41,48 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
     secdf <- c("secdforest", "forestry")
     forestShares <- .expand(x = .shr(forestArea[, , secdf]), target = lu)
     lu[, , secdf] <- forestShares * lu[, , secdf]
+    return(lu)
+  }
+
+  .placePlanted <- function(lu, plantedShare) {
+    # national forestry area placed by the planted-forest share of the cell (Lesiv et al. 2022), capped at the
+    # cell's secondary plus planted forest; countries without mapped planted forest keep the proportional split
+    tolerance <- 1e-9
+    iso <- getItems(lu, dim = "iso", full = TRUE)
+    plantedShareCell <- as.numeric(plantedShare[getItems(lu, dim = 1), , ])
+    plantedShareCell[is.na(plantedShareCell)] <- 0
+    for (y in getYears(lu)) {
+      pool <- as.numeric(lu[, y, "secdforest"]) + as.numeric(lu[, y, "forestry"])
+      forestry <- as.numeric(lu[, y, "forestry"])
+      weight <- plantedShareCell * as.numeric(dimSums(lu[, y, ], dim = 3))
+      for (country in unique(iso)) {
+        countryCells <- which(iso == country)
+        total <- sum(forestry[countryCells])
+        if (total <= 0 || sum(weight[countryCells]) <= 0) {
+          next
+        }
+        placed <- rep(0, length(countryCells))
+        rest <- total
+        # each pass fills at least one weighted cell or places the rest
+        for (pass in seq_along(countryCells)) {
+          open <- pool[countryCells] - placed
+          openWeight <- weight[countryCells] * (open > tolerance)
+          if (sum(openWeight) <= 0 || rest <= tolerance) {
+            break
+          }
+          add <- pmin(rest * openWeight / sum(openWeight), open)
+          placed <- placed + add
+          rest <- rest - sum(add)
+        }
+        # area still unplaced goes to all cells of the country in proportion to their open pool
+        if (rest > tolerance) {
+          placed <- placed + rest * (pool[countryCells] - placed) / sum(pool[countryCells] - placed)
+        }
+        forestry[countryCells] <- placed
+      }
+      lu[, y, "forestry"] <- forestry
+      lu[, y, "secdforest"] <- pool - forestry
+    }
     return(lu)
   }
 
@@ -94,6 +138,8 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
   vegC <- vegC[, cyears, ]
 
   lu2 <- toolForestRelocate(lu = lu, luCountry = luCountry, natTarget = natTarget, vegC = vegC)
+  # after the relocation of the forest total
+  lu2 <- .placePlanted(lu2, calcOutput("PlantedForestShare", aggregate = FALSE))
 
   .splitOther <- function(lu, luh) {
     # split other land in primary and secondary other land
