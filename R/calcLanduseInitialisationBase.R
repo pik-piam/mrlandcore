@@ -1,13 +1,15 @@
 #' @title calcLanduseInitialisationBase
 #' @description Calculates the cellular MAgPIE landuse initialisation area. Data from FAO on forestry is used
-#' to split the secondary forest pool of the LUH3 dataset into forestry and secdforest. This function
+#' to split the secondary forest pool of the LUH3 dataset into forestry and secdforest; within a country the
+#' forestry area follows the planted-forest share of the cell (Lesiv et al. 2022). This function
 #' returns the data set in a basic configuration. Use \code{\link{calcLanduseInitialisation}} for
 #' more settings.
 #'
 #' @param cells "magpiecell" for 59199 cells or "lpjcell" for 67420 cells
 #' @param selectyears Years to be computed
 #' @return Cellular landuse initialisation in its base configuration
-#' @author Jan Philipp Dietrich, Benjamin Leon Bodirsky, Kristine Karstens, Felcitas Beier, Patrick v. Jeetze
+#' @author Jan Philipp Dietrich, Benjamin Leon Bodirsky, Kristine Karstens, Felcitas Beier, Patrick v. Jeetze,
+#' Florian Humpenoeder
 #' @examples
 #' \dontrun{
 #' calcOutput("LanduseInitialisationBase")
@@ -94,6 +96,9 @@ calcLanduseInitialisationBase <- function(cells = "lpjcell", selectyears = "past
   vegC <- vegC[, cyears, ]
 
   lu2 <- toolForestRelocate(lu = lu, luCountry = luCountry, natTarget = natTarget, vegC = vegC)
+  # after the relocation of the forest total: forestry by planted forest and plantations of Lesiv et al. 2022
+  plantedShare <- dimSums(readSource("Lesiv2022", convert = "onlycorrect")[, , c("planted", "plantation")], dim = 3)
+  lu2 <- toolPlacePlanted(lu2, plantedShare)
 
   .splitOther <- function(lu, luh) {
     # split other land in primary and secondary other land

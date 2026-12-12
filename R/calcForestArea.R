@@ -1,12 +1,11 @@
 #' @title calcForestArea
 #'
-#' @description Calculates consistent forest area and its subcategories based on
-#'              FAO_FRA2015 (and FAO_FRA2020 only for forest plantations)
-#'              and LanduseInitialisation data.
+#' @description Calculates consistent forest area and its subcategories based on FRA 2025 (primary forest of
+#'              countries that leave it blank in FRA 2025 from FRA 2020, else FRA 2015) and LanduseInitialisation data.
 #'
 #' @return List of magpie object with results on country level, weight, unit and description.
 #'
-#' @author Kristine Karstens, Jan Philipp Dietrich
+#' @author Kristine Karstens, Jan Philipp Dietrich, Florian Humpenoeder
 #' @examples
 #' \dontrun{
 #' calcOutput("ForestArea")
@@ -20,44 +19,29 @@ calcForestArea <- function() {
   endyear   <- as.integer(gsub("y", "", tail(histyears, 1)))
   years     <- paste0("y", seq(from = startyear, to = endyear, by = 1))
 
-  forest <- readSource("FAO_FRA2015", "fac")[, , c("Forest", "NatFor",
-                                                   "PrimFor", "NatRegFor",
-                                                   "PlantFor")]
+  # FRA 2025: total, naturally regenerating, primary and planted forest
+  fra <- readSource("FRA2025", "forest_area")
+  natFor <- collapseNames(fra[, , "naturallyRegeneratingForest"])
 
-  # Plantation data is bit strange in FRA2015, we update this with FRA2020 data (but only till 2015)
-  # We do this because FRA2020 has stopped reporting separately on primf and secdf
-  # but we can still use data for planted forest
+  # countries with primary forest in a report, a reported 0 included (the reader sets blanks to 0)
+  .reported <- function(reportedFlags) {
+    return(where(dimSums(reportedFlags[, , "primary"], dim = c(2, 3)) > 0)$true$regions)
+  }
+  natSplit <- toolFillPrimaryForest(primFor = collapseNames(fra[, , "primary"]), natFor = natFor,
+                                    fra2020 = readSource("FRA2020", "forest_area"),
+                                    fra2015 = readSource("FAO_FRA2015", "fac"),
+                                    reported2025 = .reported(readSource("FRA2025", "forest_area_reported")),
+                                    reported2020 = .reported(readSource("FRA2020", "forest_area_reported")))
 
-  ## Overall FRA 2020 data
-  fra2020      <- readSource("FRA2020", "forest_area")
-
-  ## Find which year is missing in FRA2020 data (which exists in FRA2015)
-  missingYears <- setdiff(getYears(forest), getYears(fra2020))
-
-  ## Linear interpolation to missing year
-  fra2020      <- time_interpolate(dataset = fra2020,
-                                   interpolated_year = missingYears,
-                                   integrate_interpolated_years = TRUE,
-                                   extrapolation_type = "linear")
-
-  ## Replace FRA2015 planted forest data with FRA 2020 data
-  forest[, , "PlantFor"] <- fra2020[, getYears(forest), "plantedForest"]
-
-  # As planted forest data is now different, we need to update overall forest area
-  # (sum of nat.reg.forest and planted forest)
-  forest[, , "Forest"]   <- forest[, , "NatFor"] + forest[, , "PlantFor"]
+  forest <- mbind(setNames(fra[, , "forestArea"], "Forest"),
+                  setNames(natFor, "NatFor"),
+                  natSplit,
+                  setNames(fra[, , "plantedForest"], "PlantFor"))
 
   forest <- time_interpolate(forest, interpolated_year = years,
                              integrate_interpolated_years = TRUE,
                              extrapolation_type = "constant")[, years, ]
-  vcat(verbosity = 3, "Forest is interpolated for missing years and held constant for the period before FAO starts")
-
-  ### fix know issues
-  forest["HND", , "PlantFor"]   <- forest["HND", , "Forest"] - forest["HND", , "NatFor"]
-  forest["IDN", , "Forest"]     <- forest["IDN", , "NatFor"] + forest["IDN", , "PlantFor"]
-  forest["FIN", , "NatRegFor"]  <- forest["FIN", , "NatFor"] - forest["FIN", , "PrimFor"]
-  forest["PSE", , "PlantFor"]   <- 2 / 3 * forest["PSE", , "Forest"]
-  forest["PSE", , "NatRegFor"]  <- 1 / 3 * forest["PSE", , "Forest"]
+  vcat(verbosity = 3, "Forest is interpolated for missing years and held constant for the period before FRA starts")
 
   ### fixing inconsistencies assuming total forest areas and shares of subcategories are reported correctly
 
