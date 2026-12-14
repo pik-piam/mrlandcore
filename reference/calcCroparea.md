@@ -1,6 +1,10 @@
 # calcCroparea
 
-returns croparea
+returns croparea. For datasource LandInG, physical croparea is kept as
+reported by LandInG and only scaled down in cells where it exceeds the
+cropland of calcLanduseInitialisation. Fallow land is the residual
+between this cropland and croparea, so that croparea plus fallow land
+matches calcLanduseInitialisation.
 
 ## Usage
 
@@ -29,7 +33,8 @@ calcCroparea(
 
 - fallow:
 
-  if TRUE fallow land is returned as element in crop set
+  if TRUE fallow land is returned as element in crop set (residual
+  between calcLanduseInitialisation cropland and croparea)
 
 - cellular:
 
